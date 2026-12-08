@@ -114,6 +114,9 @@ hosts:
         max_percent: 90
       - type: swap           # ssh <host> cat /proc/meminfo; SwapTotal less SwapFree past max_percent
         max_percent: 50      # a box with no swap passes; the memory check covers it
+      - type: cert           # TLS handshake on port (default 443); fails under min_days left (default 14)
+        name: friday.example.com   # the name the certificate is for (default: the host's address)
+        min_days: 14         # an expired, untrusted or wrong-name certificate fails too
     remediation:
       - on: service_down
         service: friday
@@ -123,7 +126,7 @@ hosts:
 ```
 
 A remediation's `on` is the incident it answers: `host_unreachable`, `http_unhealthy`,
-`service_down`, `disk_full`, `inodes_full`, `memory_high`, `load_high` or `swap_high`. The config is
+`service_down`, `disk_full`, `inodes_full`, `memory_high`, `load_high`, `swap_high` or `cert_expiring`. The config is
 refused if `on` is anything else, or names an incident no check on that host opens,
 because either way the action could never run.
 

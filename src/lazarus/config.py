@@ -26,6 +26,8 @@ class Check:
     max_percent: float = 90.0
     # http_health: the status codes that mean healthy; None is any 2xx
     expect_status: tuple[int, ...] | None = None
+    # cert: fails when the certificate has fewer days than this left
+    min_days: float = 14.0
 
 
 @dataclass
@@ -70,6 +72,7 @@ _REQUIRED_FIELD = {
     "memory": None,
     "load": None,
     "swap": None,
+    "cert": None,
 }
 
 
@@ -115,6 +118,7 @@ INCIDENT_TYPES = {
     "memory": "memory_high",
     "load": "load_high",
     "swap": "swap_high",
+    "cert": "cert_expiring",
 }
 
 
@@ -134,6 +138,7 @@ def _parse_check(raw: dict) -> Check:
         path=raw.get("path"),
         max_percent=_percent_field(raw, "max_percent", 90.0),
         expect_status=_status_field(raw),
+        min_days=_float_field(raw, "min_days", 14.0, minimum=0.0, inclusive=True),
     )
 
 

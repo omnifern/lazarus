@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shlex
 import socket
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -38,6 +39,14 @@ def http_get_status(url: str, timeout: float) -> int:
         return exc.code
 
 
+def cert_days_left(address: str, port: int, server_name: str, timeout: float) -> float:
+    context = ssl.create_default_context()
+    with socket.create_connection((address, port), timeout=timeout) as sock:
+        with context.wrap_socket(sock, server_hostname=server_name) as tls:
+            not_after = tls.getpeercert()["notAfter"]
+    return (ssl.cert_time_to_seconds(not_after) - time.time()) / 86400
+
+
 def ssh_run(
     address: str, user: str | None, command: str, timeout: float, port: int | None = None
 ) -> tuple[int, str]:
@@ -65,6 +74,7 @@ DEFAULT_RUNNERS: dict[str, Callable] = {
     "memory": ssh_run,
     "load": ssh_run,
     "swap": ssh_run,
+    "cert": cert_days_left,
 }
 
 
@@ -253,6 +263,22 @@ def _check_swap(host: Host, check: Check, runner: Callable) -> CheckResult:
     return CheckResult(type=check.type, ok=used <= check.max_percent, detail=detail)
 
 
+def _check_cert(host: Host, check: Check, runner: Callable) -> CheckResult:
+    server_name = check.name or host.address
+    try:
+        days = runner(host.address, check.port or 443, server_name, check.timeout_seconds)
+    except ssl.SSLCertVerificationError as exc:
+        # The handshake happened and the certificate was refused (expired, wrong name,
+        # untrusted): that is a reading, and a failing one.
+        return CheckResult(
+            type=check.type, ok=False, detail={"name": server_name}, error=exc.verify_message
+        )
+    except Exception as exc:
+        return CheckResult(type=check.type, ok=False, error=str(exc), unknown=True)
+    detail = {"name": server_name, "days_left": int(days), "min_days": check.min_days}
+    return CheckResult(type=check.type, ok=days >= check.min_days, detail=detail)
+
+
 _DISPATCH: dict[str, Callable[[Host, Check, Callable], CheckResult]] = {
     "reachable": _check_reachable,
     "http_health": _check_http,
@@ -262,6 +288,7 @@ _DISPATCH: dict[str, Callable[[Host, Check, Callable], CheckResult]] = {
     "memory": _check_memory,
     "load": _check_load,
     "swap": _check_swap,
+    "cert": _check_cert,
 }
 
 

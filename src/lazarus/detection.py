@@ -44,13 +44,15 @@ def _reason(result: CheckResult) -> str | None:
     d = result.detail or {}
     if "used_percent" in d:
         return f"{d['used_percent']}% used, limit {d['max_percent']:g}%"
+    if "days_left" in d:
+        return f"certificate expires in {d['days_left']} days, limit {d['min_days']:g}"
     if "status_code" in d:
         return f"HTTP {d['status_code']}"
     return result.error or d.get("output") or None
 
 
 def _target(check: Check) -> str | None:
-    if check.type == "service":
+    if check.type in ("service", "cert"):
         return check.name
     if check.type in ("disk", "inodes"):
         return check.path
