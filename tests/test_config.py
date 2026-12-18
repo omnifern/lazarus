@@ -280,3 +280,25 @@ def test_expect_status_one_code_or_a_list(tmp_path):
     for bad in ("expect_status: ok", "expect_status: 42", "expect_status: []"):
         with pytest.raises(ConfigError, match="expect_status"):
             load_config(cfg(bad))
+
+
+def test_two_hosts_with_the_same_name_are_refused(tmp_path):
+    # state is kept per host name, so the second host's checks would read and reset the first's
+    p = write(
+        tmp_path,
+        """
+        hosts:
+          - name: web
+            address: 10.0.0.1
+            checks:
+              - type: reachable
+                port: 22
+          - name: web
+            address: 10.0.0.2
+            checks:
+              - type: reachable
+                port: 22
+    """,
+    )
+    with pytest.raises(ConfigError, match="host name 'web' is used twice"):
+        load_config(p)

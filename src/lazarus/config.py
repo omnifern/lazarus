@@ -229,6 +229,13 @@ def load_config(path: str | Path) -> Config:
     if not raw.get("hosts"):
         raise ConfigError("config must define at least one host")
     hosts = [_parse_host(h) for h in raw["hosts"]]
+    seen: set[str] = set()
+    for host in hosts:
+        # state is kept by host name: a second host under the same name would share the
+        # first's streaks, and one down and one up would reset each other every poll
+        if host.name in seen:
+            raise ConfigError(f"host name {host.name!r} is used twice; host names must be unique")
+        seen.add(host.name)
     webhook = (raw.get("alerting") or {}).get("webhook")
     if isinstance(webhook, str):
         try:
