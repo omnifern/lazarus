@@ -12,6 +12,7 @@ from lazarus.alerter import format_alert, send_alert
 from lazarus.checks import run_check
 from lazarus.config import Config, ConfigError, load_config
 from lazarus.detection import HostState, evaluate
+from lazarus.metrics import make_server as make_metrics_server
 from lazarus.metrics import render as render_metrics
 from lazarus.remediation import find_rule, remediate, should_remediate
 from lazarus.state import load_state, write_state
@@ -84,19 +85,48 @@ def show_status(state_path: Path, out=sys.stdout) -> int:
     return 1 if open_any else 0
 
 
-def show_metrics(state_path: Path, out=sys.stdout) -> int:
-    """The last poll as Prometheus text (lazarus.metrics), without polling anything.
-
-    Returns 0 when the state was read, 2 when it wasn't; the text is printed either way.
-    """
+def _metrics_state(state_path: Path) -> dict | None:
     try:
         data = json.loads(state_path.read_text())
         if not isinstance(data, dict) or not isinstance(data.get("hosts"), list):
             raise ValueError("no hosts list")
     except (OSError, ValueError):
-        data = None
+        return None
+    return data
+
+
+def show_metrics(state_path: Path, out=sys.stdout) -> int:
+    """The last poll as Prometheus text (lazarus.metrics), without polling anything.
+
+    Returns 0 when the state was read, 2 when it wasn't; the text is printed either way.
+    """
+    data = _metrics_state(state_path)
     out.write(render_metrics(data))
     return 0 if data is not None else 2
+
+
+def parse_listen(value: str) -> tuple[str, int]:
+    """'[HOST]:PORT' or 'PORT' -> (host, port); an empty host listens on every interface."""
+    host, _, port = value.rpartition(":")
+    if not port.isdigit() or not 0 < int(port) < 65536:
+        raise ValueError(f"--listen wants [HOST]:PORT, got {value!r}")
+    return host, int(port)
+
+
+def serve_metrics(state_path: Path, host: str, port: int) -> int:
+    """Serve show_metrics' text at http://HOST:PORT/metrics, reading the state file per scrape."""
+    try:
+        server = make_metrics_server(host, port, lambda: render_metrics(_metrics_state(state_path)))
+    except OSError as exc:
+        print(f"can't listen on {host or '*'}:{port}: {exc}", file=sys.stderr)
+        return 2
+    print(f"serving metrics on http://{host or '*'}:{port}/metrics", file=sys.stderr)
+    with server:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    return 0
 
 
 def check_config(path: str, out=None) -> int:
@@ -130,12 +160,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--state", default=str(STATE_PATH))
+    parser.add_argument("--listen", metavar="[HOST]:PORT", help="metrics: serve over HTTP")
     args = parser.parse_args(argv)
 
+    if args.listen and args.command != "metrics":
+        parser.error("--listen only goes with metrics")
     if args.command == "status":  # reads the state file only; needs no config
         return show_status(Path(args.state))
     if args.command == "metrics":
-        return show_metrics(Path(args.state))
+        if not args.listen:
+            return show_metrics(Path(args.state))
+        try:
+            host, port = parse_listen(args.listen)
+        except ValueError as exc:
+            parser.error(str(exc))
+        return serve_metrics(Path(args.state), host, port)
     if not args.config:
         parser.error("--config is required for run-once, daemon and check-config")
     if args.command == "check-config":

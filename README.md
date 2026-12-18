@@ -39,6 +39,9 @@ lazarus status
 # The same as Prometheus text, for node_exporter's textfile collector:
 lazarus metrics > /var/lib/node_exporter/textfile/lazarus.prom.tmp &&
   mv /var/lib/node_exporter/textfile/lazarus.prom.tmp /var/lib/node_exporter/textfile/lazarus.prom
+
+# Or serve it for Prometheus to scrape at http://<box>:9108/metrics (re-reads the state file per scrape):
+lazarus metrics --listen :9108         # 127.0.0.1:9108 to keep it on the box
 ```
 
 Where only the package is on the path (no `lazarus` script), `python -m lazarus …` takes the
@@ -52,6 +55,8 @@ Exit codes (handy for cron): `0` all healthy · `1` one or more open incidents �
 The gauges are `lazarus_host_healthy{host}`, `lazarus_open_incidents{host,type}`,
 `lazarus_remediation_attempts{host,type}` and `lazarus_last_poll_timestamp_seconds`.
 Alert on `time() - lazarus_last_poll_timestamp_seconds` to catch a poller that has stopped.
+With `--listen`, every scrape answers `200` with the same text, `lazarus_state_readable 0`
+included, so a missing state file shows up as a metric rather than a failed scrape.
 
 ## Demo
 
@@ -163,7 +168,6 @@ database, no HA/clustering, no plugins. It is a focused tool, not a platform.
 
 ## Roadmap
 
-- Prometheus metrics over HTTP (`lazarus metrics` covers the textfile collector today)
 - Read-only web status page
 - Pluggable remediation handlers
 - Async polling for large fleets

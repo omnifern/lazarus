@@ -1,8 +1,13 @@
 import io
 import json
+import threading
+import urllib.error
+import urllib.request
+
+import pytest
 
 from lazarus import cli
-from lazarus.metrics import render
+from lazarus.metrics import CONTENT_TYPE, make_server, render
 
 
 def _state(tmp_path, data):
@@ -86,3 +91,43 @@ def test_metrics_needs_no_config(tmp_path):
 def test_a_fractional_poll_time_keeps_its_precision():
     text = render({"timestamp": "2026-11-18T07:00:00.250000Z", "hosts": []})
     assert "lazarus_last_poll_timestamp_seconds 1794985200.25" in text
+
+
+def test_listen_takes_a_port_with_or_without_a_host():
+    assert cli.parse_listen(":9108") == ("", 9108)
+    assert cli.parse_listen("9108") == ("", 9108)
+    assert cli.parse_listen("127.0.0.1:9108") == ("127.0.0.1", 9108)
+    for bad in ("", "host:", "host:http", ":0", ":70000"):
+        with pytest.raises(ValueError):
+            cli.parse_listen(bad)
+
+
+def test_a_bad_listen_is_a_usage_error(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["metrics", "--listen", "nope", "--state", str(tmp_path / "s.json")])
+    assert exc.value.code == 2
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["status", "--listen", ":9108", "--state", str(tmp_path / "s.json")])
+    assert exc.value.code == 2
+
+
+def test_the_http_endpoint_reads_the_state_on_every_scrape(tmp_path):
+    path = tmp_path / "state.json"
+    server = make_server("127.0.0.1", 0, lambda: render(cli._metrics_state(path)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        with urllib.request.urlopen(f"{base}/metrics", timeout=5) as resp:
+            assert resp.headers["Content-Type"] == CONTENT_TYPE
+            assert _samples(resp.read().decode()) == ["lazarus_state_readable 0"]
+
+        _state(tmp_path, {"hosts": [{"name": "web", "status": "healthy"}]})
+        with urllib.request.urlopen(f"{base}/metrics", timeout=5) as resp:
+            assert 'lazarus_host_healthy{host="web"} 1' in resp.read().decode()
+
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(f"{base}/", timeout=5)
+        assert exc.value.code == 404
+    finally:
+        server.shutdown()
+        server.server_close()

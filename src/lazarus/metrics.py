@@ -7,7 +7,11 @@ it instead of the series quietly going stale.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 
 
 def _label(value: object) -> str:
@@ -72,3 +76,24 @@ def render(data: dict | None) -> str:
     metric("lazarus_open_incidents", incidents)
     metric("lazarus_remediation_attempts", attempts)
     return "\n".join(lines) + "\n"
+
+
+def make_server(host: str, port: int, scrape: Callable[[], str]) -> ThreadingHTTPServer:
+    """An HTTP server answering GET /metrics with a fresh scrape() each time; 404 elsewhere."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path.partition("?")[0] != "/metrics":
+                self.send_error(404)
+                return
+            body = scrape().encode()
+            self.send_response(200)
+            self.send_header("Content-Type", CONTENT_TYPE)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    return ThreadingHTTPServer((host, port), Handler)
