@@ -71,6 +71,7 @@ DEFAULT_RUNNERS: dict[str, Callable] = {
     "service": ssh_run,
     "disk": ssh_run,
     "inodes": ssh_run,
+    "thinpool": ssh_run,
     "memory": ssh_run,
     "load": ssh_run,
     "swap": ssh_run,
@@ -155,6 +156,38 @@ def _check_df(host: Host, check: Check, runner: Callable, df: str) -> CheckResul
         )
     detail.update(used_percent=used, max_percent=check.max_percent)
     return CheckResult(type=check.type, ok=used <= check.max_percent, detail=detail)
+
+
+def _check_thinpool(host: Host, check: Check, runner: Callable) -> CheckResult:
+    # Guests on an LVM thin pool can be promised more than the pool holds, so df inside
+    # each guest looks fine while the pool fills under all of them; a full pool (or full
+    # pool metadata) stops every guest writing at once.
+    detail = {"name": check.name}
+    try:
+        command = (
+            "lvs --noheadings --nosuffix -o data_percent,metadata_percent "
+            f"{shlex.quote(check.name or '')}"
+        )
+        code, output = runner(
+            host.address, host.ssh_user, command, check.timeout_seconds, **ssh_options(host)
+        )
+    except Exception as exc:
+        return CheckResult(type=check.type, ok=False, detail=detail, error=str(exc), unknown=True)
+    try:
+        data, meta = (float(v) for v in output.split()) if code == 0 else (None, None)
+    except ValueError:
+        data = meta = None
+    if data is None:
+        return CheckResult(
+            type=check.type,
+            ok=False,
+            detail=detail,
+            error=output.strip() or f"lvs exited {code} (not a thin pool?)",
+            unknown=True,
+        )
+    detail.update(data_percent=data, metadata_percent=meta, max_percent=check.max_percent)
+    ok = max(data, meta) <= check.max_percent
+    return CheckResult(type=check.type, ok=ok, detail=detail)
 
 
 def _used_memory_percent(meminfo: str) -> int | None:
@@ -285,6 +318,7 @@ _DISPATCH: dict[str, Callable[[Host, Check, Callable], CheckResult]] = {
     "service": _check_service,
     "disk": _check_disk,
     "inodes": _check_inodes,
+    "thinpool": _check_thinpool,
     "memory": _check_memory,
     "load": _check_load,
     "swap": _check_swap,
