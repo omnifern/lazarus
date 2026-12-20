@@ -5,11 +5,14 @@ import logging
 import urllib.request
 from collections.abc import Callable
 
+from lazarus import __version__
 from lazarus.detection import Event
 
 logger = logging.getLogger("lazarus.alerter")
 
 WEBHOOK_TIMEOUT = 5.0
+# Discord's edge refuses urllib's default agent ("Python-urllib/3.x") with a 403, error 1010.
+USER_AGENT = f"lazarus/{__version__} (+https://github.com/omnifern/lazarus)"
 
 
 def format_alert(event: Event) -> dict:
@@ -30,7 +33,9 @@ def format_alert(event: Event) -> dict:
 
 def _post(url: str, payload: dict, timeout: float) -> None:
     req = urllib.request.Request(
-        url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}
+        url,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
     )
     with urllib.request.urlopen(req, timeout=timeout):
         pass

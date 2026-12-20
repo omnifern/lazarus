@@ -30,3 +30,28 @@ def test_send_alert_posts_when_webhook_set():
 
     assert send_alert("http://hook", {"content": "x"}, poster=poster) is True
     assert sent == ["http://hook"]
+
+
+def test_post_names_itself_not_python_urllib(monkeypatch):
+    # Discord answers urllib's default User-Agent with 403 (Cloudflare error 1010)
+    from lazarus import alerter
+
+    seen = []
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout):
+        seen.append(req)
+        return Resp()
+
+    monkeypatch.setattr(alerter.urllib.request, "urlopen", urlopen)
+    alerter._post("https://discord.example/api/webhooks/1/x", {"content": "x"}, 1.0)
+    agent = seen[0].get_header("User-agent")
+    assert agent.startswith("lazarus/")
+    assert "urllib" not in agent.lower()
+    assert seen[0].get_header("Content-type") == "application/json"
