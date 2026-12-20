@@ -52,7 +52,7 @@ def _reason(result: CheckResult) -> str | None:
 
 
 def _target(check: Check) -> str | None:
-    if check.type in ("service", "cert", "thinpool"):
+    if check.type in ("service", "cert", "thinpool", "zpool"):
         return check.name
     if check.type in ("disk", "inodes"):
         return check.path

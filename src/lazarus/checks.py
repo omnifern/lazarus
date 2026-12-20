@@ -72,6 +72,7 @@ DEFAULT_RUNNERS: dict[str, Callable] = {
     "disk": ssh_run,
     "inodes": ssh_run,
     "thinpool": ssh_run,
+    "zpool": ssh_run,
     "memory": ssh_run,
     "load": ssh_run,
     "swap": ssh_run,
@@ -188,6 +189,31 @@ def _check_thinpool(host: Host, check: Check, runner: Callable) -> CheckResult:
     detail.update(data_percent=data, metadata_percent=meta, max_percent=check.max_percent)
     ok = max(data, meta) <= check.max_percent
     return CheckResult(type=check.type, ok=ok, detail=detail)
+
+
+def _check_zpool(host: Host, check: Check, runner: Callable) -> CheckResult:
+    # A pool that lost a disk keeps serving, so nothing else notices until the next one
+    # goes; and df inside a dataset shows its own quota, not how full the pool is.
+    detail = {"name": check.name}
+    try:
+        command = f"zpool list -H -o health,capacity {shlex.quote(check.name or '')}"
+        code, output = runner(
+            host.address, host.ssh_user, command, check.timeout_seconds, **ssh_options(host)
+        )
+    except Exception as exc:
+        return CheckResult(type=check.type, ok=False, detail=detail, error=str(exc), unknown=True)
+    parts = output.split() if code == 0 else []
+    if len(parts) != 2 or not parts[1].rstrip("%").isdigit():
+        error = output.strip() or f"zpool exited {code}"
+        return CheckResult(type=check.type, ok=False, detail=detail, error=error, unknown=True)
+    health, capacity = parts[0], int(parts[1].rstrip("%"))
+    detail.update(health=health, capacity_percent=capacity, max_percent=check.max_percent)
+    error = None
+    if health != "ONLINE":
+        error = f"pool is {health}"
+    elif capacity > check.max_percent:
+        error = f"{capacity}% used, limit {check.max_percent:g}%"
+    return CheckResult(type=check.type, ok=error is None, detail=detail, error=error)
 
 
 def _used_memory_percent(meminfo: str) -> int | None:
@@ -319,6 +345,7 @@ _DISPATCH: dict[str, Callable[[Host, Check, Callable], CheckResult]] = {
     "disk": _check_disk,
     "inodes": _check_inodes,
     "thinpool": _check_thinpool,
+    "zpool": _check_zpool,
     "memory": _check_memory,
     "load": _check_load,
     "swap": _check_swap,

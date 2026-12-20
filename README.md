@@ -116,6 +116,9 @@ hosts:
       - type: thinpool       # ssh <host> lvs <vg/lv>; data or metadata past max_percent (an overcommitted
         name: pve/data       # pool fills under every guest while df inside each still looks fine; needs root)
         max_percent: 85
+      - type: zpool          # ssh <host> zpool list <pool>; fails when health isn't ONLINE (a pool that
+        name: tank           # lost a disk keeps serving) or capacity is past max_percent
+        max_percent: 80
       - type: memory         # ssh <host> cat /proc/meminfo; MemTotal less MemAvailable past max_percent
         max_percent: 90
       - type: load           # ssh <host> 5-minute load as a percent of its cores (100 = load equals cores)
@@ -134,7 +137,7 @@ hosts:
 ```
 
 A remediation's `on` is the incident it answers: `host_unreachable`, `http_unhealthy`,
-`service_down`, `disk_full`, `inodes_full`, `thinpool_full`, `memory_high`, `load_high`, `swap_high` or `cert_expiring`. The config is
+`service_down`, `disk_full`, `inodes_full`, `thinpool_full`, `zpool_unhealthy`, `memory_high`, `load_high`, `swap_high` or `cert_expiring`. The config is
 refused if `on` is anything else, or names an incident no check on that host opens,
 because either way the action could never run.
 
