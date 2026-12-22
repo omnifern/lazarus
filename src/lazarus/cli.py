@@ -11,7 +11,7 @@ from pathlib import Path
 from lazarus.alerter import format_alert, send_alert
 from lazarus.checks import run_check
 from lazarus.config import Config, ConfigError, load_config
-from lazarus.detection import HostState, evaluate
+from lazarus.detection import HostState, evaluate, forget_removed
 from lazarus.metrics import make_server as make_metrics_server
 from lazarus.metrics import render as render_metrics
 from lazarus.remediation import find_rule, remediate, should_remediate
@@ -35,9 +35,17 @@ def run_cycle(
 ) -> int:
     any_incident = False
     results_by_host: dict[str, list] = {}
+    configured = {host.name for host in config.hosts}
+    for name in [n for n in states if n not in configured]:
+        logger.info("forgetting host %s: it is no longer in the config", name)
+        del states[name]
     for host in config.hosts:
         observations = [(check, run_check(host, check)) for check in host.checks]
         state = states.setdefault(host.name, HostState(name=host.name))
+        for incident in forget_removed(state, host.checks):
+            logger.info(
+                "dropped %s on %s: its check is no longer in the config", incident.type, host.name
+            )
         for event in evaluate(state, observations, config.debounce, now_fn()):
             send_alert(config.alerting.webhook, format_alert(event))
             logger.info("%s %s on %s", event.kind, event.incident.type, host.name)

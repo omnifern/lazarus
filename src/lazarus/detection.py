@@ -39,6 +39,17 @@ def check_key(check: Check) -> str:
     return f"{check.type}:{check.name or check.path or check.url or check.port or ''}"
 
 
+def forget_removed(state: HostState, checks: list[Check]) -> list[Incident]:
+    """Drop what the state holds for checks the host no longer has, and return the incidents
+    dropped. Nothing observes them again, so they could never close: an incident would stay
+    open in status and metrics, and keep run-once exiting 1, for as long as the state lived."""
+    keys = {check_key(c) for c in checks}
+    for held in (state.confirmed_ok, state.pending):
+        for key in [k for k in held if k not in keys]:
+            del held[key]
+    return [state.incidents.pop(k) for k in [k for k in state.incidents if k not in keys]]
+
+
 def _reason(result: CheckResult) -> str | None:
     """Why the check failed, in a few words, for the alert."""
     d = result.detail or {}
