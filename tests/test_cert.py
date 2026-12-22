@@ -2,9 +2,9 @@ import ssl
 
 import pytest
 
-from lazarus.checks import run_check
+from lazarus.checks import CheckResult, run_check
 from lazarus.config import Check, ConfigError, Host, _parse_check
-from lazarus.detection import _reason, check_key
+from lazarus.detection import HostState, _reason, check_key, evaluate
 
 
 def host():
@@ -64,3 +64,21 @@ def test_config_reads_min_days_and_keys_checks_by_name():
     assert _parse_check({"type": "cert"}).min_days == 14.0
     with pytest.raises(ConfigError):
         _parse_check({"type": "cert", "min_days": -1})
+
+
+def test_one_name_on_two_ports_is_two_certificates():
+    web = cert(name="pve.example.com")
+    ui = cert(name="pve.example.com", port=8006)
+    assert check_key(web) == "cert:pve.example.com"
+    assert check_key(cert(name="pve.example.com", port=443)) == "cert:pve.example.com"
+    assert check_key(ui) == "cert:pve.example.com:8006"
+
+    state = HostState(name="pve")
+    passing = CheckResult(type="cert", ok=True)
+    failing = CheckResult(type="cert", ok=False, detail={"days_left": 3, "min_days": 14.0})
+    events = []
+    for now in (0.0, 60.0):
+        events += evaluate(state, [(web, passing), (ui, failing)], debounce=2, now=now)
+    assert [(e.kind, e.incident.check_key) for e in events] == [
+        ("opened", "cert:pve.example.com:8006")
+    ]

@@ -36,7 +36,12 @@ class HostState:
 
 
 def check_key(check: Check) -> str:
-    return f"{check.type}:{check.name or check.path or check.url or check.port or ''}"
+    key = f"{check.type}:{check.name or check.path or check.url or check.port or ''}"
+    # One name served on two ports (443 and Proxmox's 8006) is two certificates; keyed alike, a
+    # passing one reset the failing one's streak every poll and its incident never opened.
+    if check.type == "cert" and check.name and check.port not in (None, 443):
+        key += f":{check.port}"
+    return key
 
 
 def forget_removed(state: HostState, checks: list[Check]) -> list[Incident]:
