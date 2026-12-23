@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in ssh for the README demo: answers the way `systemctl is-active` does
+# on a stopped unit (prints "inactive", exits 3), so the service check reads a
+# down service instead of an ssh failure, which lazarus treats as no reading.
+# It never connects anywhere, whatever it is asked.
+echo inactive
+exit 3

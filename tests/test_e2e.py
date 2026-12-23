@@ -1,4 +1,7 @@
+import logging
+import os
 import textwrap
+from pathlib import Path
 
 from lazarus import checks, cli, remediation
 from lazarus.config import load_config
@@ -64,3 +67,28 @@ def test_down_remediate_recover_closes(tmp_path, monkeypatch):
     assert code == 0
     assert states["web"].status == "healthy"
     assert any(a["state"] == "closed" for a in alerts)
+
+
+def test_readme_demo_opens_service_down_through_the_stand_in_ssh(tmp_path, monkeypatch, caplog):
+    demo = Path(__file__).resolve().parent.parent / "docs" / "demo"
+    monkeypatch.delenv("DISCORD_WEBHOOK_URL", raising=False)
+    monkeypatch.setenv("PATH", f"{demo / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}")
+
+    def unresolvable(*args, **kwargs):
+        raise OSError("friday.example.com does not resolve")
+
+    # the name never resolves; fail these here rather than ask DNS from a test
+    monkeypatch.setitem(checks.DEFAULT_RUNNERS, "reachable", unresolvable)
+    monkeypatch.setitem(checks.DEFAULT_RUNNERS, "http_health", unresolvable)
+
+    config = load_config(demo / "config.yaml")
+    states = {}
+    state_path = tmp_path / "state.json"
+    with caplog.at_level(logging.INFO):
+        assert cli.run_cycle(config, states, dry_run=True, state_path=state_path) == 0
+        assert states["friday-nuc"].status == "healthy"
+        assert cli.run_cycle(config, states, dry_run=True, state_path=state_path) == 1
+
+    opened = sorted(i.type for i in states["friday-nuc"].incidents.values())
+    assert opened == ["host_unreachable", "http_unhealthy", "service_down"]
+    assert "[dry-run] would run on friday-nuc: systemctl restart friday" in caplog.text

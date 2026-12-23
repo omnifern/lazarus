@@ -113,7 +113,15 @@ def _check_service(host: Host, check: Check, runner: Callable) -> CheckResult:
             host.address, host.ssh_user, command, check.timeout_seconds, **ssh_options(host)
         )
     except Exception as exc:
-        return CheckResult(type=check.type, ok=False, detail={"name": check.name}, error=str(exc))
+        return CheckResult(
+            type=check.type, ok=False, detail={"name": check.name}, error=str(exc), unknown=True
+        )
+    if code == 255:
+        # ssh's own failure (refused, auth, DNS): no reading of the service, which may be fine
+        error = output or "ssh exited 255"
+        return CheckResult(
+            type=check.type, ok=False, detail={"name": check.name}, error=error, unknown=True
+        )
     return CheckResult(type=check.type, ok=code == 0, detail={"name": check.name, "output": output})
 
 

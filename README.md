@@ -65,21 +65,26 @@ build, so a transient blip is ignored. The second consecutive failure opens the
 incidents and (in `--dry-run`) shows the remediation it *would* run:
 
 ```
-$ lazarus run-once --config docs/demo/config.yaml --dry-run
-2026-11-15 11:49:35,913 INFO lazarus host friday-nuc: healthy
+$ PATH="$PWD/docs/demo/bin:$PATH" lazarus run-once --config docs/demo/config.yaml --dry-run
+2026-12-23 03:23:33,054 INFO lazarus host friday-nuc: healthy
 
-$ lazarus run-once --config docs/demo/config.yaml --dry-run
-2026-11-15 11:49:36,075 INFO lazarus opened host_unreachable on friday-nuc
-2026-11-15 11:49:36,100 INFO lazarus opened http_unhealthy on friday-nuc
-2026-11-15 11:49:36,115 INFO lazarus opened service_down on friday-nuc
-2026-11-15 11:49:36,115 INFO lazarus.remediation [dry-run] would run on friday-nuc: systemctl restart friday
-2026-11-15 11:49:36,115 INFO lazarus host friday-nuc: down
+$ PATH="$PWD/docs/demo/bin:$PATH" lazarus run-once --config docs/demo/config.yaml --dry-run
+2026-12-23 03:23:33,607 INFO lazarus opened host_unreachable on friday-nuc
+2026-12-23 03:23:33,607 INFO lazarus opened http_unhealthy on friday-nuc
+2026-12-23 03:23:33,607 INFO lazarus opened service_down on friday-nuc
+2026-12-23 03:23:33,607 INFO lazarus.remediation [dry-run] would run on friday-nuc: systemctl restart friday
+2026-12-23 03:23:33,607 INFO lazarus host friday-nuc: down
 ```
 
 No real hosts needed: [`docs/demo/config.yaml`](docs/demo/config.yaml) points at a name that
-never resolves, so `--dry-run` exercises the whole pipeline (checks → debounce →
-incidents → would-remediate) without touching anything. The exit code of the second
-run is `1`.
+never resolves, so the reachable and HTTP checks fail for real, and the `ssh` that
+`docs/demo/bin` puts first on `PATH` is a stand-in that answers like `systemctl is-active`
+on a stopped unit and never connects anywhere. A real ssh would fail to resolve the name
+too, and lazarus counts an ssh failure as no reading rather than a service down. So
+`--dry-run` exercises the whole pipeline (checks → debounce → incidents → would-remediate)
+without touching anything. The exit code of the second run is `1`. The WARNING lines are
+left out above: with `DISCORD_WEBHOOK_URL` unset, alerting is off and each alert is logged
+as skipped.
 
 ## Configuration
 

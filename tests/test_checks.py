@@ -70,6 +70,19 @@ def test_service_inactive_not_ok():
     assert res.ok is False
 
 
+def test_ssh_failure_is_unknown_not_a_service_down():
+    def refused(address, user, command, timeout):
+        # ssh exits 255 for its own errors; systemctl is-active never does
+        return (255, "ssh: connect to host h port 22: Connection refused")
+
+    def timed_out(address, user, command, timeout):
+        raise OSError("timed out")
+
+    for runner in (refused, timed_out):
+        res = run_check(host(), Check(type="service", name="nginx"), runners={"service": runner})
+        assert res.ok is False and res.unknown is True and res.error
+
+
 def test_service_name_is_shell_quoted():
     captured = {}
 

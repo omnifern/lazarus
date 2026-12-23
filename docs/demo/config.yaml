@@ -1,7 +1,11 @@
-# The config the README demo runs. friday.example.com never resolves, so
-# every check fails and --dry-run walks the whole pipeline (checks -> debounce
-# -> incidents -> the restart it would run) without touching anything:
-#   lazarus run-once --config docs/demo/config.yaml --dry-run    # twice
+# The config the README demo runs. friday.example.com never resolves, so the
+# reachable and http_health checks fail for real. A real ssh would fail on the
+# name too, and lazarus takes an ssh failure as no reading of the service, so
+# the demo puts docs/demo/bin first on PATH: its ssh answers like
+# `systemctl is-active` on a stopped unit and never connects anywhere. Then
+# --dry-run walks the whole pipeline (checks -> debounce -> incidents -> the
+# restart it would run) without touching anything:
+#   PATH="$PWD/docs/demo/bin:$PATH" lazarus run-once --config docs/demo/config.yaml --dry-run    # twice
 poll_interval_seconds: 60
 debounce: 2
 alerting:
