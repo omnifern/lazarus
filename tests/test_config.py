@@ -2,7 +2,7 @@ import textwrap
 
 import pytest
 
-from lazarus.config import Config, ConfigError, load_config
+from lazarus.config import Config, ConfigError, _parse_check, load_config
 
 
 def write(tmp_path, text):
@@ -120,6 +120,20 @@ def test_remediation_on_key_survives_yaml_bool_quirk(tmp_path):
     cfg = load_config(p)
     assert cfg.hosts[0].remediation[0].on == "service_down"
     assert cfg.hosts[0].remediation[0].action == "systemctl restart friday"
+
+
+def test_a_check_port_that_cannot_be_connected_to_is_a_config_error():
+    # Accepted, it failed every poll as if the host were down, and check-config said "config ok"
+    assert _parse_check({"type": "reachable", "port": "8080"}).port == 8080
+    assert _parse_check({"type": "cert"}).port is None
+    for ctype, port in (
+        ("reachable", 0),
+        ("reachable", 70000),
+        ("reachable", "eighty"),
+        ("cert", 65536),
+    ):
+        with pytest.raises(ConfigError, match="port"):
+            _parse_check({"type": ctype, "port": port})
 
 
 def test_rejects_non_positive_timeout(tmp_path):

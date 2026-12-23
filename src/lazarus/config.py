@@ -136,7 +136,7 @@ def _parse_check(raw: dict) -> Check:
     return Check(
         type=ctype,
         timeout_seconds=_float_field(raw, "timeout_seconds", 5.0, minimum=0.0, inclusive=False),
-        port=raw.get("port"),
+        port=_port_field(raw, "port"),
         url=raw.get("url"),
         name=raw.get("name"),
         path=raw.get("path"),
@@ -210,16 +210,16 @@ def _parse_host(raw: dict) -> Host:
         checks=checks,
         remediation=remediation,
         ssh_user=raw.get("ssh_user"),
-        ssh_port=_ssh_port(raw),
+        ssh_port=_port_field(raw, "ssh_port"),
     )
 
 
-def _ssh_port(raw: dict) -> int | None:
-    if raw.get("ssh_port") is None:
+def _port_field(raw: dict, key: str) -> int | None:
+    if raw.get(key) is None:
         return None
-    port = _int_field(raw, "ssh_port", 22, minimum=1)
+    port = _int_field(raw, key, 0, minimum=1)
     if port > 65535:
-        raise ConfigError(f"ssh_port must be <= 65535, got {port}")
+        raise ConfigError(f"{key} must be <= 65535, got {port}")
     return port
 
 
