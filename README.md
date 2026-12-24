@@ -144,7 +144,9 @@ hosts:
 A remediation's `on` is the incident it answers: `host_unreachable`, `http_unhealthy`,
 `service_down`, `disk_full`, `inodes_full`, `thinpool_full`, `zpool_unhealthy`, `memory_high`, `load_high`, `swap_high` or `cert_expiring`. The config is
 refused if `on` is anything else, or names an incident no check on that host opens,
-because either way the action could never run.
+because either way the action could never run. The same goes for `service`: it narrows
+the remediation to one check's incident (a service's `name`, a disk's `path`), so it has to
+name one of the host's checks of that kind.
 
 ## Example alert
 

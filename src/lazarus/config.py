@@ -126,6 +126,15 @@ INCIDENT_TYPES = {
 }
 
 
+def incident_target(check: Check) -> str | None:
+    """What a check's incident is about; a remediation's `service` has to match it."""
+    if check.type in ("service", "cert", "thinpool", "zpool"):
+        return check.name
+    if check.type in ("disk", "inodes"):
+        return check.path
+    return check.url or (str(check.port) if check.port else None)
+
+
 def _parse_check(raw: dict) -> Check:
     ctype = raw.get("type")
     if ctype not in _REQUIRED_FIELD:
@@ -203,6 +212,12 @@ def _parse_host(raw: dict) -> Host:
             raise ConfigError(
                 f"host {raw['name']!r}: remediation on {rule.on!r} can never run, "
                 f"no check on this host opens that incident"
+            )
+        targets = {incident_target(c) for c in checks if INCIDENT_TYPES[c.type] == rule.on}
+        if rule.service is not None and rule.service not in targets:
+            raise ConfigError(
+                f"host {raw['name']!r}: remediation on {rule.on!r} for {rule.service!r} can "
+                f"never run, no {rule.on} check on this host is for it"
             )
     return Host(
         name=raw["name"],

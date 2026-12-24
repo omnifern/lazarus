@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from lazarus.checks import CheckResult
-from lazarus.config import INCIDENT_TYPES, Check
+from lazarus.config import INCIDENT_TYPES, Check, incident_target
 
 __all__ = ["INCIDENT_TYPES"]
 
@@ -67,14 +67,6 @@ def _reason(result: CheckResult) -> str | None:
     return result.error or d.get("output") or None
 
 
-def _target(check: Check) -> str | None:
-    if check.type in ("service", "cert", "thinpool", "zpool"):
-        return check.name
-    if check.type in ("disk", "inodes"):
-        return check.path
-    return check.url or (str(check.port) if check.port else None)
-
-
 def evaluate(
     state: HostState,
     observations: list[tuple[Check, CheckResult]],
@@ -105,7 +97,7 @@ def evaluate(
                 host=state.name,
                 type=INCIDENT_TYPES[check.type],
                 check_key=key,
-                target=_target(check),
+                target=incident_target(check),
                 opened_at=now,
                 reason=_reason(result),
             )

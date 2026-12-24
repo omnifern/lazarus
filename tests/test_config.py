@@ -270,6 +270,36 @@ def test_a_remediation_its_check_opens_loads(tmp_path):
     assert cfg.hosts[0].remediation[0].on == "service_down"
 
 
+def _for_service(tmp_path, service):
+    return write(
+        tmp_path,
+        f"""
+        hosts:
+          - name: web
+            address: 192.0.2.10
+            checks:
+              - type: service
+                name: nginx
+              - type: disk
+                path: /srv
+            remediation:
+              - on: service_down
+                service: {service}
+                action: "systemctl restart nginx"
+    """,
+    )
+
+
+def test_a_remediation_for_a_service_no_check_watches_is_refused(tmp_path):
+    # find_rule matches `service` against the incident's target, so a typo never matched
+    # and the restart silently never ran
+    with pytest.raises(ConfigError, match="'service_down' for 'ngnix' can never run"):
+        load_config(_for_service(tmp_path, "ngnix"))
+    with pytest.raises(ConfigError, match="'service_down' for '/srv' can never run"):
+        load_config(_for_service(tmp_path, "/srv"))  # the disk check's target, not a service's
+    assert load_config(_for_service(tmp_path, "nginx")).hosts[0].remediation[0].service == "nginx"
+
+
 def test_expect_status_one_code_or_a_list(tmp_path):
     def cfg(line):
         return write(
