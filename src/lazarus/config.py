@@ -189,10 +189,13 @@ def _parse_remediation(raw: dict) -> Remediation:
         # a typo here ("service_dwn") matched no incident, so the remediation silently never ran
         known = ", ".join(sorted(INCIDENT_TYPES.values()))
         raise ConfigError(f"remediation 'on' must be one of {known}, got {on!r}")
+    service = raw.get("service")
     return Remediation(
         on=on,
         action=raw["action"],
-        service=raw.get("service"),
+        # an incident's target is text, a reachable check's port too ("22"), and YAML reads
+        # `service: 22` as a number that would never equal it
+        service=None if service is None else str(service),
         max_attempts=_int_field(raw, "max_attempts", 1, minimum=1),
         cooldown_seconds=_float_field(raw, "cooldown_seconds", 300.0, minimum=0.0, inclusive=True),
     )

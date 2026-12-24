@@ -2,7 +2,9 @@ import textwrap
 
 import pytest
 
-from lazarus.config import Config, ConfigError, _parse_check, load_config
+from lazarus.config import Config, ConfigError, _parse_check, incident_target, load_config
+from lazarus.detection import Incident
+from lazarus.remediation import find_rule
 
 
 def write(tmp_path, text):
@@ -298,6 +300,33 @@ def test_a_remediation_for_a_service_no_check_watches_is_refused(tmp_path):
     with pytest.raises(ConfigError, match="'service_down' for '/srv' can never run"):
         load_config(_for_service(tmp_path, "/srv"))  # the disk check's target, not a service's
     assert load_config(_for_service(tmp_path, "nginx")).hosts[0].remediation[0].service == "nginx"
+
+
+def test_a_remediation_for_a_port_written_as_a_number_matches_its_incident(tmp_path):
+    path = write(
+        tmp_path,
+        """
+        hosts:
+          - name: web
+            address: 192.0.2.10
+            checks:
+              - type: reachable
+                port: 22
+            remediation:
+              - on: host_unreachable
+                service: 22
+                action: "wakeonlan 00:11:22:33:44:55"
+    """,
+    )
+    host = load_config(path).hosts[0]
+    incident = Incident(
+        host="web",
+        type="host_unreachable",
+        check_key="reachable:22",
+        target=incident_target(host.checks[0]),
+        opened_at=0.0,
+    )
+    assert find_rule(host, incident) is host.remediation[0]
 
 
 def test_expect_status_one_code_or_a_list(tmp_path):
