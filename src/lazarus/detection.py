@@ -18,6 +18,9 @@ class Incident:
     attempts: int = 0
     last_attempt: float | None = None
     reason: str | None = None
+    # Whether its FIRING alert got out. One that didn't is sent again each poll; an incident from a
+    # state file written before this was kept is taken as alerted, so an upgrade doesn't repeat it.
+    alerted: bool = True
 
 
 @dataclass
@@ -100,6 +103,7 @@ def evaluate(
                 target=incident_target(check),
                 opened_at=now,
                 reason=_reason(result),
+                alerted=False,
             )
             state.incidents[key] = incident
             events.append(Event("opened", incident))

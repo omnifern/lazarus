@@ -11,7 +11,7 @@ from pathlib import Path
 from lazarus.alerter import format_alert, send_alert
 from lazarus.checks import run_check
 from lazarus.config import Config, ConfigError, load_config
-from lazarus.detection import HostState, evaluate, forget_removed
+from lazarus.detection import Event, HostState, evaluate, forget_removed
 from lazarus.metrics import make_server as make_metrics_server
 from lazarus.metrics import render as render_metrics
 from lazarus.remediation import find_rule, remediate, should_remediate
@@ -46,8 +46,18 @@ def run_cycle(
             logger.info(
                 "dropped %s on %s: its check is no longer in the config", incident.type, host.name
             )
+        if config.alerting.webhook:
+            # A FIRING alert the webhook refused (down, rate-limited) was never sent again: the
+            # incident stayed open with nobody told, until its RESOLVED arrived on its own
+            for incident in state.incidents.values():
+                if not incident.alerted:
+                    incident.alerted = send_alert(
+                        config.alerting.webhook, format_alert(Event("opened", incident))
+                    )
         for event in evaluate(state, observations, config.debounce, now_fn()):
-            send_alert(config.alerting.webhook, format_alert(event))
+            sent = send_alert(config.alerting.webhook, format_alert(event))
+            if event.kind == "opened":
+                event.incident.alerted = sent
             logger.info("%s %s on %s", event.kind, event.incident.type, host.name)
         for incident in state.incidents.values():
             rule = find_rule(host, incident)
