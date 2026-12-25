@@ -239,6 +239,35 @@ def test_host_with_no_checks_is_rejected(tmp_path):
         load_config(p)
 
 
+def test_a_host_key_left_empty_reads_as_none(tmp_path):
+    p = write(
+        tmp_path,
+        """
+        hosts:
+          - name: web
+            address: 10.0.0.1
+            checks:
+              - type: reachable
+                port: 22
+            remediation:
+              # - on: host_unreachable
+              #   action: "systemctl restart sshd"
+    """,
+    )
+    assert load_config(p).hosts[0].remediation == []
+    p = write(
+        tmp_path,
+        """
+        hosts:
+          - name: web
+            address: 10.0.0.1
+            checks:
+    """,
+    )
+    with pytest.raises(ConfigError, match="no checks"):
+        load_config(p)
+
+
 def _remediating(tmp_path, on, check="service"):
     extra = "\n        name: web" if check == "service" else ""
     path = tmp_path / "c.yaml"

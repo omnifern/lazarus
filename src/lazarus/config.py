@@ -205,10 +205,11 @@ def _parse_host(raw: dict) -> Host:
     for required in ("name", "address"):
         if raw.get(required) is None:
             raise ConfigError(f"host requires a {required!r} field")
-    checks = [_parse_check(c) for c in raw.get("checks", [])]
+    # `remediation:` with every rule under it commented out is null in YAML, not an empty list
+    checks = [_parse_check(c) for c in raw.get("checks") or []]
     if not checks:
         raise ConfigError(f"host {raw['name']!r} has no checks")
-    remediation = [_parse_remediation(r) for r in raw.get("remediation", [])]
+    remediation = [_parse_remediation(r) for r in raw.get("remediation") or []]
     opened = {INCIDENT_TYPES[c.type] for c in checks}
     for rule in remediation:
         if rule.on not in opened:
