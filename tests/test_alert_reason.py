@@ -47,3 +47,22 @@ def test_resolved_alerts_and_old_saved_incidents_stay_as_they_were():
     )
     assert inc.reason is None
     assert format_alert(Event("closed", inc))["content"] == "[RESOLVED] nas: service_down (smbd)"
+
+
+def test_a_full_thin_pool_says_which_part_is_full():
+    # Its reading is data_percent and metadata_percent, not used_percent: the alert said no reason
+    check = Check(type="thinpool", name="pve/data")
+    detail = {
+        "name": "pve/data",
+        "data_percent": 94.31,
+        "metadata_percent": 3.12,
+        "max_percent": 90.0,
+    }
+    ev = opened(check, CheckResult(type="thinpool", ok=False, detail=detail))
+    assert ev.incident.reason == "pool data 94.31% used, limit 90%"
+    assert format_alert(ev)["content"] == (
+        "[FIRING] nas: thinpool_full (pve/data): pool data 94.31% used, limit 90%"
+    )
+    meta = {**detail, "data_percent": 41.0, "metadata_percent": 97.5}
+    ev = opened(check, CheckResult(type="thinpool", ok=False, detail=meta))
+    assert ev.incident.reason == "pool metadata 97.5% used, limit 90%"

@@ -63,6 +63,12 @@ def _reason(result: CheckResult) -> str | None:
     d = result.detail or {}
     if "used_percent" in d:
         return f"{d['used_percent']}% used, limit {d['max_percent']:g}%"
+    if "data_percent" in d:
+        # A thin pool fills on its data or its metadata; say the one past the limit (or the fuller)
+        part, pct = max(
+            ("data", d["data_percent"]), ("metadata", d["metadata_percent"]), key=lambda x: x[1]
+        )
+        return f"pool {part} {pct:g}% used, limit {d['max_percent']:g}%"
     if "days_left" in d:
         return f"certificate expires in {d['days_left']} days, limit {d['min_days']:g}"
     if "status_code" in d:
