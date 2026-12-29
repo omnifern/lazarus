@@ -61,6 +61,12 @@ def forget_removed(state: HostState, checks: list[Check]) -> list[Incident]:
 def _reason(result: CheckResult) -> str | None:
     """Why the check failed, in a few words, for the alert."""
     d = result.detail or {}
+    if "load_5m" in d:
+        # A load isn't space "used": say the load and the cores it was measured against
+        return (
+            f"5-minute load {d['load_5m']:g} on {d['cores']} cores ({d['used_percent']}%), "
+            f"limit {d['max_percent']:g}%"
+        )
     if "used_percent" in d:
         return f"{d['used_percent']}% used, limit {d['max_percent']:g}%"
     if "data_percent" in d:

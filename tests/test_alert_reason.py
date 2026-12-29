@@ -66,3 +66,9 @@ def test_a_full_thin_pool_says_which_part_is_full():
     meta = {**detail, "data_percent": 41.0, "metadata_percent": 97.5}
     ev = opened(check, CheckResult(type="thinpool", ok=False, detail=meta))
     assert ev.incident.reason == "pool metadata 97.5% used, limit 90%"
+
+
+def test_a_high_load_says_the_load_and_the_cores():
+    detail = {"load_5m": 6.0, "cores": 4, "used_percent": 150, "max_percent": 100.0}
+    ev = opened(Check(type="load"), CheckResult(type="load", ok=False, detail=detail))
+    assert ev.incident.reason == "5-minute load 6 on 4 cores (150%), limit 100%"
