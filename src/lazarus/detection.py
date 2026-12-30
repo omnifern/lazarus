@@ -36,6 +36,8 @@ class HostState:
     confirmed_ok: dict[str, bool] = field(default_factory=dict)
     pending: dict[str, int] = field(default_factory=dict)
     incidents: dict[str, Incident] = field(default_factory=dict)
+    # Closed incidents whose RESOLVED alert the webhook refused, one per check: sent again each poll
+    unsent_resolved: dict[str, Incident] = field(default_factory=dict)
 
 
 def check_key(check: Check) -> str:

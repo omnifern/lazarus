@@ -47,6 +47,11 @@ def run_cycle(
                 "dropped %s on %s: its check is no longer in the config", incident.type, host.name
             )
         if config.alerting.webhook:
+            # The same for a refused RESOLVED: whoever heard it was down never heard it's back.
+            # It goes first, so a check that failed again since still reads RESOLVED, then FIRING
+            for key, incident in list(state.unsent_resolved.items()):
+                if send_alert(config.alerting.webhook, format_alert(Event("closed", incident))):
+                    del state.unsent_resolved[key]
             # A FIRING alert the webhook refused (down, rate-limited) was never sent again: the
             # incident stayed open with nobody told, until its RESOLVED arrived on its own
             for incident in state.incidents.values():
@@ -58,6 +63,8 @@ def run_cycle(
             sent = send_alert(config.alerting.webhook, format_alert(event))
             if event.kind == "opened":
                 event.incident.alerted = sent
+            elif not sent and event.incident.alerted and config.alerting.webhook:
+                state.unsent_resolved[event.incident.check_key] = event.incident
             logger.info("%s %s on %s", event.kind, event.incident.type, host.name)
         for incident in state.incidents.values():
             rule = find_rule(host, incident)

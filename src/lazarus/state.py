@@ -21,6 +21,7 @@ def _host_dict(state: HostState, results: list[CheckResult]) -> dict:
         "pending": state.pending,
         "checks": [asdict(r) for r in results],
         "open_incidents": [asdict(i) for i in state.incidents.values()],
+        "unsent_resolved": [asdict(i) for i in state.unsent_resolved.values()],
     }
 
 
@@ -56,6 +57,8 @@ def load_state(path: str | Path) -> dict[str, HostState]:
             )
             for inc in host.get("open_incidents", []):
                 state.incidents[inc["check_key"]] = Incident(**inc)
+            for inc in host.get("unsent_resolved", []):
+                state.unsent_resolved[inc["check_key"]] = Incident(**inc)
             states[host["name"]] = state
         return states
     except (OSError, ValueError, KeyError, TypeError) as exc:
