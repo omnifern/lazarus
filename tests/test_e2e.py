@@ -92,3 +92,52 @@ def test_readme_demo_opens_service_down_through_the_stand_in_ssh(tmp_path, monke
     opened = sorted(i.type for i in states["friday-nuc"].incidents.values())
     assert opened == ["host_unreachable", "http_unhealthy", "service_down"]
     assert "[dry-run] would run on friday-nuc: systemctl restart friday" in caplog.text
+
+
+def test_a_service_seen_up_again_is_not_restarted_while_its_incident_closes(tmp_path, monkeypatch):
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        textwrap.dedent("""
+        debounce: 2
+        hosts:
+          - name: web
+            address: 10.0.0.1
+            checks:
+              - type: service
+                name: nginx
+            remediation:
+              - on: service_down
+                action: systemctl restart nginx
+                max_attempts: 3
+                cooldown_seconds: 60
+    """)
+    )
+    config = load_config(cfg)
+    clock = {"t": 0.0}
+    up = {"value": False}
+    restarts = []
+    monkeypatch.setattr(
+        cli,
+        "run_check",
+        lambda host, check, runners=None: checks.CheckResult(type="service", ok=up["value"]),
+    )
+    monkeypatch.setattr(
+        remediation, "ssh_run", lambda *a, **k: restarts.append(clock["t"]) or (0, "")
+    )
+    states = {}
+
+    def poll():
+        clock["t"] += 60
+        cli.run_cycle(
+            config, states, False, state_path=tmp_path / "s.json", now_fn=lambda: clock["t"]
+        )
+
+    poll()
+    poll()
+    assert restarts == [120.0]
+    up["value"] = True
+    poll()  # up, but the incident waits for a second pass: the restart worked, so no other
+    assert restarts == [120.0]
+    up["value"] = False
+    poll()  # down again before it closed: the next attempt is due
+    assert restarts == [120.0, 240.0]

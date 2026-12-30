@@ -11,7 +11,7 @@ from pathlib import Path
 from lazarus.alerter import format_alert, send_alert
 from lazarus.checks import run_check
 from lazarus.config import Config, ConfigError, load_config
-from lazarus.detection import Event, HostState, evaluate, forget_removed
+from lazarus.detection import Event, HostState, check_key, evaluate, forget_removed
 from lazarus.metrics import make_server as make_metrics_server
 from lazarus.metrics import render as render_metrics
 from lazarus.remediation import find_rule, remediate, should_remediate
@@ -66,7 +66,12 @@ def run_cycle(
             elif not sent and event.incident.alerted and config.alerting.webhook:
                 state.unsent_resolved[event.incident.check_key] = event.incident
             logger.info("%s %s on %s", event.kind, event.incident.type, host.name)
+        passed = {check_key(check) for check, result in observations if result.ok}
         for incident in state.incidents.values():
+            if incident.check_key in passed:
+                # Back up, and open only until debounce confirms it: acting now would restart
+                # a service that has just recovered
+                continue
             rule = find_rule(host, incident)
             if rule and should_remediate(incident, rule, now_fn()):
                 remediate(host, incident, rule, now_fn(), dry_run)
