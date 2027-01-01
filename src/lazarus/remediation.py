@@ -61,4 +61,7 @@ def remediate(
     except Exception as exc:
         logger.warning("remediation failed on %s: %s", host.name, exc)
         return RemediationResult(executed=False, command=rule.action, output=str(exc))
+    if code != 0:
+        # The attempt is spent either way; unsaid, a refused restart looked like one that ran
+        logger.warning("remediation failed on %s: %s", host.name, output or f"exit {code}")
     return RemediationResult(executed=True, command=rule.action, returncode=code, output=output)

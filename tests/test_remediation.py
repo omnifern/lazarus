@@ -75,3 +75,18 @@ def test_remediate_survives_runner_exception():
     assert res.executed is False
     assert inc.attempts == 1
     assert inc.last_attempt == 5.0
+
+
+def test_remediate_logs_an_action_that_exits_non_zero(caplog):
+    host, rule = host_with_rule()
+    refused = "Failed to restart nginx.service: Interactive authentication required."
+    res = remediate(host, incident(), rule, now=5.0, dry_run=False, runner=lambda *a: (1, refused))
+    assert res.returncode == 1
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert warnings == [f"remediation failed on h: {refused}"]
+
+
+def test_remediate_warns_of_nothing_when_the_action_succeeds(caplog):
+    host, rule = host_with_rule()
+    remediate(host, incident(), rule, now=5.0, dry_run=False, runner=lambda *a: (0, ""))
+    assert [r for r in caplog.records if r.levelname == "WARNING"] == []
